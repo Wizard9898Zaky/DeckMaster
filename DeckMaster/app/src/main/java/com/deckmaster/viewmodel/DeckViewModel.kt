@@ -82,6 +82,13 @@ class DeckViewModel : ViewModel() {
         recalculate()
     }
 
+    fun clearBirthData() {
+        _birthData.value = null
+        _spreads.value = emptyList()
+        _birthCard.value = ""
+        _selectedCardIndex.value = null
+    }
+
     fun setTargetDate(date: LocalDate) {
         _targetDate.value = date
         recalculate()

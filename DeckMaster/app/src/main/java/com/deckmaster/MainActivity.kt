@@ -3,6 +3,7 @@ package com.deckmaster
 import android.app.DatePickerDialog
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.*
@@ -83,7 +84,7 @@ fun DeckMasterApp(vm: DeckViewModel = viewModel()) {
         isCalculating = isCalculating,
         error = error,
         birthData = birthData!!,
-        onResetBirth = { /* allow re-entry */ }
+        onResetBirth = vm::clearBirthData
     )
 
     error?.let { msg ->
@@ -238,6 +239,8 @@ fun MainSpreadScreen(
     birthData: DeckViewModel.BirthData,
     onResetBirth: () -> Unit
 ) {
+    BackHandler(onBack = onResetBirth)
+
     val context = LocalContext.current
     val selectedSpreadIdx by vm.selectedSpreadIndex.collectAsStateWithLifecycle()
     val selectedCardIdx   by vm.selectedCardIndex.collectAsStateWithLifecycle()
