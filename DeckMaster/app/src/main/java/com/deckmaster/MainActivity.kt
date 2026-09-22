@@ -14,8 +14,10 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -77,6 +79,12 @@ fun DeckMasterApp(vm: DeckViewModel = viewModel()) {
         return
     }
 
+    var showHelp by rememberSaveable { mutableStateOf(false) }
+    if (showHelp) {
+        HelpScreen(onBack = { showHelp = false })
+        return
+    }
+
     MainSpreadScreen(
         vm = vm,
         spreads = spreads,
@@ -84,7 +92,8 @@ fun DeckMasterApp(vm: DeckViewModel = viewModel()) {
         isCalculating = isCalculating,
         error = error,
         birthData = birthData!!,
-        onResetBirth = vm::clearBirthData
+        onResetBirth = vm::clearBirthData,
+        onHelp = { showHelp = true }
     )
 
     error?.let { msg ->
@@ -226,6 +235,125 @@ fun BirthDateScreen(onConfirm: (Int, Int, Int, Boolean) -> Unit) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Help Screen
+// ─────────────────────────────────────────────────────────────────────────────
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HelpScreen(onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("How to Read the Spread", color = CardGold, fontWeight = FontWeight.Bold) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = CardGold)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = SurfaceDark)
+            )
+        },
+        containerColor = MidnightBlue
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(vertical = 14.dp)
+        ) {
+            item {
+                Text(
+                    "Court-card influences",
+                    color = CardGoldLight,
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "Use these rules when a line contains a Jack, Queen, or King. Read cards from the court card outward; a face-down card stops the influence.",
+                    color = OnSurface.copy(alpha = 0.8f),
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+            }
+            item {
+                HelpRuleCard(
+                    title = "Jacks do not specify gender",
+                    body = "A Jack may represent a male or female person. Do not assign gender unless the spread or your situation gives you a specific reason to do so.",
+                    example = "Example: J♣ can represent a young man, young woman, or another person whose role fits the Jack."
+                )
+            }
+            item {
+                HelpRuleCard(
+                    title = "Three-card influence",
+                    body = "A court card's influence can extend up to three cards away. The first card shows the represented person's feelings, the second shows their thoughts, and the third shows the interaction between that person and the person whose birthday was entered.",
+                    example = "Example: Q♥ · 7♣ · K♠ · 3♦\nQ♥ = feelings, K♠ = thoughts, 3♦ = interaction."
+                )
+            }
+            item {
+                HelpRuleCard(
+                    title = "When the court card is near an edge",
+                    body = "If only two cards lie between the court card and the edge of the line, the card closest to the court card is the reason for the contact and the outer card is the interaction. If only one card lies between the court card and the edge, that card is the interaction.",
+                    example = "Two cards: Q♥ · 8♣ · 4♦ → 8♣ is the reason; 4♦ is the interaction.\nOne card: K♠ · 9♥ → 9♥ is the interaction."
+                )
+            }
+            item {
+                HelpRuleCard(
+                    title = "Two court cards in one line",
+                    body = "When two or more cards are between court cards, the cards between them are important. For 1, 3, or 5 cards between them, the middle card shows their interaction with each other; read the remaining cards using the court-card rules above. For 2 or 4 cards between them, the two middle cards show each court card's interaction with the birthday person, not with each other.",
+                    example = "One card: Q♥ · 6♣ · K♠ → 6♣ shows how they relate.\nTwo cards: Q♥ · 6♣ · 9♦ · K♠ → 6♣ and 9♦ show each person's interaction with the birthday person."
+                )
+            }
+            item {
+                HelpRuleCard(
+                    title = "A face-down card blocks influence",
+                    body = "A court card's influence cannot pass an upside-down (face-down) card. Interpret cards beyond that card independently of the court card.",
+                    example = "Example: Q♥ · 7♣ · [face-down] · K♠ → Q♥ does not influence K♠ through the face-down card."
+                )
+            }
+            item {
+                HelpRuleCard(
+                    title = "Relationships between court cards",
+                    body = "If two court cards on the same line have the same suit, the people they represent are closely related or in a relationship. If they are the same color but different suits, they are distantly related or are exes.",
+                    example = "Same suit: Q♥ + K♥ → close relationship or family connection.\nSame color, different suits: Q♥ + K♦ → distant relation or exes."
+                )
+            }
+            item {
+                Text(
+                    "These are interpretive guidelines. Let the surrounding cards and the situation provide the final context.",
+                    color = OnSurface.copy(alpha = 0.65f),
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(vertical = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun HelpRuleCard(title: String, body: String, example: String) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = SurfaceDark),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Default.Info, contentDescription = null, tint = CardGold, modifier = Modifier.size(18.dp))
+                Text(title, color = CardGoldLight, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            }
+            Text(body, color = OnSurface, fontSize = 14.sp, lineHeight = 19.sp)
+            Text(
+                example,
+                color = PlanetGlow,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                modifier = Modifier.background(MidnightBlue, RoundedCornerShape(8.dp)).padding(9.dp)
+            )
+        }
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Main Spread Screen
 // ─────────────────────────────────────────────────────────────────────────────
 @OptIn(ExperimentalMaterial3Api::class)
@@ -237,7 +365,8 @@ fun MainSpreadScreen(
     isCalculating: Boolean,
     error: String?,
     birthData: DeckViewModel.BirthData,
-    onResetBirth: () -> Unit
+    onResetBirth: () -> Unit,
+    onHelp: () -> Unit
 ) {
     BackHandler(onBack = onResetBirth)
 
@@ -267,6 +396,9 @@ fun MainSpreadScreen(
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = SurfaceDark),
                 actions = {
+                    IconButton(onClick = onHelp) {
+                        Icon(Icons.Default.Info, "Help", tint = CardGold)
+                    }
                     IconButton(onClick = {
                         val t = targetDate
                         DatePickerDialog(
