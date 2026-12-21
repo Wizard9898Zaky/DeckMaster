@@ -35,7 +35,7 @@ chmod +x ~/install-android-sdk.sh
 bash ~/install-android-sdk.sh -i
 ```
 
-Accept licenses and install the platform + build tools (API 35, matching `compileSdk`):
+Accept licenses and install the platform + build tools (API 36, matching `compileSdk`):
 
 ```bash
 yes | sdkmanager --licenses
@@ -100,7 +100,7 @@ chmod +x gradlew
 ./gradlew assembleRelease
 ```
 
-The `gradlew` script delegates to the system-installed Gradle via `which gradle`, so it picks up Gradle 9.5+ from Step 3 automatically.
+The `gradlew` script uses the Gradle wrapper (9.5.0) when Java is available, and falls back to a system-installed Gradle on PATH (Termux flow, Step 3).
 
 The APK will be at:
 
@@ -142,7 +142,7 @@ DeckMaster/
 ├── build.gradle.kts        # Root Gradle config
 ├── settings.gradle.kts     # Gradle settings
 ├── gradle.properties       # JVM/worker tuning (low-memory friendly)
-└── gradlew                 # Delegates to system-installed Gradle
+└── gradlew                 # Gradle wrapper (falls back to system Gradle on Termux)
 ```
 
 ## Tech stack
@@ -150,5 +150,5 @@ DeckMaster/
 - **Language:** Kotlin
 - **UI:** Jetpack Compose with Material 3
 - **Min SDK:** 26 (Android 8.0)
-- **Target SDK:** 35 (Android 15)
+- **Compile/Target SDK:** 36 (Android 16)
 - **Build:** Gradle Kotlin DSL

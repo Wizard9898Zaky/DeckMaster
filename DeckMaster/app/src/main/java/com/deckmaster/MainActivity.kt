@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -368,7 +369,32 @@ fun MainSpreadScreen(
     onResetBirth: () -> Unit,
     onHelp: () -> Unit
 ) {
-    BackHandler(onBack = onResetBirth)
+    var showResetConfirm by rememberSaveable { mutableStateOf(false) }
+    BackHandler(onBack = { showResetConfirm = true })
+    if (showResetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirm = false },
+            containerColor = SurfaceDark,
+            title = { Text("Change birth date?", color = CardGold, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "This clears the saved birth date and returns to the entry screen.",
+                    color = OnSurface
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showResetConfirm = false
+                    onResetBirth()
+                }) { Text("Change", color = HeartsRed) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) {
+                    Text("Cancel", color = CardGold)
+                }
+            }
+        )
+    }
 
     val context = LocalContext.current
     val selectedSpreadIdx by vm.selectedSpreadIndex.collectAsStateWithLifecycle()
@@ -422,14 +448,20 @@ fun MainSpreadScreen(
                 edgePadding = 8.dp
             ) {
                 spreadTypes.forEachIndexed { i, type ->
+                    val available = spreads.getOrNull(i)?.available ?: true
                     Tab(
                         selected = selectedSpreadIdx == i,
+                        enabled = available,
                         onClick  = { vm.selectSpread(i) },
                         text = {
                             Text(
                                 type.label,
                                 fontWeight = if (selectedSpreadIdx == i) FontWeight.Bold else FontWeight.Normal,
-                                color = if (selectedSpreadIdx == i) CardGold else OnSurface.copy(alpha = 0.6f)
+                                color = when {
+                                    !available -> OnSurface.copy(alpha = 0.25f)
+                                    selectedSpreadIdx == i -> CardGold
+                                    else -> OnSurface.copy(alpha = 0.6f)
+                                }
                             )
                         }
                     )
@@ -444,9 +476,23 @@ fun MainSpreadScreen(
             }
 
             currentSpread?.let { spread ->
+              if (!spread.available) {
+                Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        spread.unavailableReason
+                            ?: "This spread is not available on this date.",
+                        color = OnSurface.copy(alpha = 0.7f),
+                        textAlign = TextAlign.Center
+                    )
+                }
+              } else {
                 Column(Modifier.fillMaxSize()) {
-                    // Ruler row
-                    RulerRow(spread, selectedCardIdx, onRulerTap = { vm.selectCard(-1) })
+                    // Ruler row (ruler = -1, planet cards = -2..-8)
+                    RulerRow(
+                        spread, selectedCardIdx,
+                        onRulerTap = { vm.selectCard(-1) },
+                        onPlanetTap = { planetIdx -> vm.selectCard(-planetIdx - 2) }
+                    )
 
                     // Card grid  ← main body
                     Box(Modifier.weight(1f)) {
@@ -459,17 +505,22 @@ fun MainSpreadScreen(
 
                     // Interpretation panel
                     selectedCardIdx?.let { idx ->
-                        val (cardCode, cardIndex) = if (idx == -1)
-                            Pair(spread.rulerCard, null)
-                        else
-                            Pair(spread.quad.getOrElse(idx) { "" }, idx)
+                        val planetIdx = if (idx <= -2) -idx - 2 else null
+                        val (cardCode, cardIndex) = when {
+                            idx == -1 -> Pair(spread.rulerCard, null)
+                            planetIdx != null ->
+                                Pair(spread.planetCards.getOrElse(planetIdx) { "" }, null)
+                            else -> Pair(spread.quad.getOrElse(idx) { "" }, idx)
+                        }
                         InterpretationPanel(
                             cardCode  = cardCode,
                             cardIndex = cardIndex,
+                            planetIndex = planetIdx,
                             onDismiss = { vm.selectCard(idx) }
                         )
                     }
                 }
+              }
             } ?: run {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("Select a birth date to begin.", color = OnSurface.copy(alpha = 0.5f))
@@ -483,7 +534,7 @@ fun MainSpreadScreen(
 // Ruler Row
 // ─────────────────────────────────────────────────────────────────────────────
 @Composable
-fun RulerRow(spread: SpreadEngine.SpreadResult, selectedCardIdx: Int?, onRulerTap: () -> Unit) {
+fun RulerRow(spread: SpreadEngine.SpreadResult, selectedCardIdx: Int?, onRulerTap: () -> Unit, onPlanetTap: (Int) -> Unit = {}) {
     val planetLabels = listOf("☿","♀","♂","♃","♄","☉","☽")
     val planets = listOf("Mercury","Venus","Mars","Jupiter","Saturn","Sun","Moon")
 
@@ -518,10 +569,13 @@ fun RulerRow(spread: SpreadEngine.SpreadResult, selectedCardIdx: Int?, onRulerTa
                 spread.planetCards.take(7).forEachIndexed { i, card ->
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).clickable { onPlanetTap(i) }
                     ) {
                         Text(planetLabels.getOrElse(i){"?"}, color = PlanetGlow, fontSize = 10.sp)
-                        PlayingCard(code = card, isRuler = false, isHighlighted = false, isSmall = true)
+                        PlayingCard(
+                            code = card, isRuler = false, isHighlighted = false,
+                            isSmall = true, isSelected = selectedCardIdx == -i - 2
+                        )
                     }
                 }
             }
@@ -713,15 +767,18 @@ fun PlayingCard(
 @Composable
 fun InterpretationPanel(
     cardCode: String,
-    cardIndex: Int?,          // null = ruler card; 0..51 = spread position
+    cardIndex: Int?,          // null = ruler/planet card; 0..51 = spread position
+    planetIndex: Int? = null, // 0..6 = Mercury..Moon planet-pattern card
     onDismiss: () -> Unit
 ) {
+    val planetNames = listOf("Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Sun", "Moon")
     val cardName = CARD_NAMES[cardCode] ?: cardCode
     val isNull   = cardCode == "0A"
 
     // Determine section label and data key based on position
     val (sectionLabel, dataKey) = when {
         isNull         -> Pair(null, null)
+        planetIndex != null -> Pair(null, planetNames.getOrElse(planetIndex) { "Crown" })
         cardIndex == null  -> Pair("SPREAD RULER", "Crown")
         cardIndex == 0     -> Pair("AFFECTS YOU",  "Crown")
         cardIndex == 1     -> Pair("BIRTH CARD",   "Birthcard")
@@ -737,6 +794,7 @@ fun InterpretationPanel(
 
     // Planet label for subtitle (Crown/ruler use "Crown" position)
     val planetLabel = when {
+        planetIndex != null              -> planetNames.getOrElse(planetIndex) { "Crown" }
         cardIndex == null                -> "Crown"
         cardIndex in 0..2                -> "Crown"
         cardIndex in 3..9                -> "Mercury"

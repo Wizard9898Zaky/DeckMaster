@@ -1,3 +1,17 @@
 #!/usr/bin/env bash
-GRADLE_HOME=$(which gradle)
-exec "$GRADLE_HOME" "$@"
+# Gradle wrapper launcher. Uses the checked-in wrapper jar (Gradle 9.5.0,
+# see gradle/wrapper/gradle-wrapper.properties) when Java is available.
+# Falls back to a system-installed Gradle on PATH, which is the documented
+# Termux flow where Gradle 9.5+ is installed manually.
+set -e
+APP_HOME=$(cd "$(dirname "$0")" && pwd)
+WRAPPER_JAR="$APP_HOME/gradle/wrapper/gradle-wrapper.jar"
+
+if [ -f "$WRAPPER_JAR" ] && command -v java >/dev/null 2>&1; then
+    exec java -classpath "$WRAPPER_JAR" org.gradle.wrapper.GradleWrapperMain "$@"
+elif command -v gradle >/dev/null 2>&1; then
+    exec gradle "$@"
+else
+    echo "gradlew: need Java (for the wrapper) or Gradle 9.5+ on PATH" >&2
+    exit 1
+fi

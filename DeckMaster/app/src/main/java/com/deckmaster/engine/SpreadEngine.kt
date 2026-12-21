@@ -443,7 +443,10 @@ object SpreadEngine {
         val rulerCard: String,
         val planetCards: List<String>,    // 7 cards: Mercury .. Moon
         val info: String,                 // label (age / period# / day# / week# / weekday name)
-        val rowDateLabels: List<Pair<String, String>> = emptyList() // 7 (left, right) for Mercury..Moon rows
+        val rowDateLabels: List<Pair<String, String>> = emptyList(), // 7 (left, right) for Mercury..Moon rows
+        val available: Boolean = true,
+        val unavailableReason: String? = null,
+        val birthCard: String = ""        // effective birth card (Joker-substituted when applicable)
     )
 
     enum class SpreadType(val label: String) {
@@ -459,9 +462,14 @@ object SpreadEngine {
         targetYear: Int, targetMonth: Int, targetDay: Int,
         tablets: Array<List<String>>
     ): List<SpreadResult> {
+        require(
+            targetYear > birthYear ||
+                (targetYear == birthYear && (targetMonth > birthMonth ||
+                    (targetMonth == birthMonth && targetDay >= birthDay)))
+        ) { "Target date is before the birth date." }
 
-        val birthCard = getBirthCard(birthMonth, birthDay, tablets)
-        val isJoker = birthCard == "0A"
+        val rawBirthCard = getBirthCard(birthMonth, birthDay, tablets)
+        val isJoker = rawBirthCard == "0A"
 
         // Age
         var age = targetYear - birthYear
@@ -469,12 +477,15 @@ object SpreadEngine {
         val tjd = date2jd(targetMonth, targetDay)
         if (tjd < bjd) age--
 
-        // Age spread
+        // Age spread. Joker (Dec 31): natural spread, and the effective birth
+        // card is substituted from it exactly as in bash:
+        //   age_spread = tablet[89]; birthcard = age_spread[age % 52]
         val ageSpread: List<String> = if (isJoker) {
             tablets[89]
         } else {
-            cutPatternStack(birthCard, tablets[0], tablets[89])
+            cutPatternStack(rawBirthCard, tablets[0], tablets[89])
         }
+        val birthCard = if (isJoker) ageSpread[age % 52] else rawBirthCard
 
         // Age planet: 8-card pattern from age spread
         val agePlanetRaw = getCutPattern(ageSpread[age % 52], tablets[age % 90])
@@ -482,15 +493,8 @@ object SpreadEngine {
         val agePlanets = agePlanetRaw.drop(1) // Mercury..Moon (7 cards)
         val agePlanetFull = listOf(ageRuler) + agePlanets // full 8
 
-        // Age quad (raw, before contra)
-        val ageQuadRaw = makeQuad(birthCard, ageRuler, ageSpread)
-
         // Determine if we need to adjust for leap year
-        var ty = 0
-        if (bjd >= 61) {
-            ty = 1
-        }
-        val effectiveTargetYear = if (ty == 1) targetYear + 1 else targetYear
+        val effectiveTargetYear = if (bjd >= 61) targetYear + 1 else targetYear
         val leap = isLeapYear(effectiveTargetYear)
 
         // Get period JDs
@@ -500,12 +504,14 @@ object SpreadEngine {
         // Find which period the target falls in
         var pnum = 1
         var cardNum = 0
+        var periodFound = false
         for (p in 1..7) {
             val period = periodJDs.getOrElse(p - 1) { intArrayOf() }
             val found = period.indexOfFirst { it == tjd }
             if (found >= 0) {
                 pnum = p
                 cardNum = (found + 1) % 52
+                periodFound = true
                 break
             }
         }
@@ -513,43 +519,96 @@ object SpreadEngine {
         // Find which week the target falls in
         var wnum = 1
         var wkdayNum = 0
+        var weekFound = false
         for (w in 1..52) {
             val week = weekJDs.getOrElse(w - 1) { intArrayOf() }
             val found = week.indexOfFirst { it == tjd }
             if (found >= 0) {
                 wnum = w
                 wkdayNum = (found + 1) % 8
+                weekFound = true
                 break
             }
         }
 
+        // Zak's rule: on the birthday itself, and on the day before the
+        // birthday in a leap year, only the DAY spread can be seen. Those
+        // days fall outside the 364-day period/week tables (7*52 = 52*7),
+        // so Age/Period/Week/Weekday are unavailable rather than defaulted.
+        val isBirthday = targetMonth == birthMonth && targetDay == birthDay
+        val isDayBeforeBirthday = tjd == bjd - 1 || (bjd == 1 && tjd == 366)
+        val dayOnly = isBirthday || (isDayBeforeBirthday && isLeapYear(targetYear)) ||
+            !periodFound || !weekFound
+
         // Day spread = stack_cards(age_planet[0..7], age_spread)
         val daySpread = stackCards(agePlanetFull, ageSpread)
+
+        // Day number: normally (pnum-1)*52 + cardNum. Zak's rule for the
+        // day-only dates: the birthday is day 0, and the leap day (day
+        // before the birthday in a leap year) is day 365. cardNum follows
+        // as dayNumber % 52 (birthday: 0, leap day: 1) and the day tablet
+        // index as (dayNumber + age) % 90 (birthday: age % 90); age is
+        // never negative here, so day 0 needs no special casing.
+        val dayNumber: Int
+        if (dayOnly) {
+            dayNumber = if (isBirthday) 0 else 365
+            cardNum = dayNumber % 52
+        } else {
+            dayNumber = (pnum - 1) * 52 + cardNum
+        }
+
+        // Day planet / quad (always calculable, including day-only dates)
+        val dayTablet = tablets[(dayNumber + age) % 90]
+        val dayPlanetRaw = getCutPattern(daySpread[cardNum], dayTablet)
+        val dayRuler = dayPlanetRaw[0]
+        val dayPlanets = dayPlanetRaw.drop(1)
+        val dayQuadRaw = makeQuadFromCutPatternStack(birthCard, dayRuler, dayTablet, daySpread)
+        val dayResult = SpreadResult(
+            SpreadType.DAY,
+            contraIndications(dayQuadRaw),
+            dayRuler, dayPlanets,
+            "#$dayNumber",
+            birthCard = birthCard
+        )
+
+        if (dayOnly) {
+            val reason = when {
+                isBirthday ->
+                    "Only the Day spread can be seen on the birthday itself."
+                isDayBeforeBirthday && isLeapYear(targetYear) ->
+                    "Only the Day spread can be seen on the day before the birthday in a leap year."
+                else ->
+                    "Only the Day spread can be seen on this date."
+            }
+            fun unavailable(type: SpreadType) = SpreadResult(
+                spreadType = type,
+                quad = emptyList(),
+                rulerCard = "",
+                planetCards = emptyList(),
+                info = "—",
+                available = false,
+                unavailableReason = reason,
+                birthCard = birthCard
+            )
+            return listOf(
+                unavailable(SpreadType.AGE),
+                unavailable(SpreadType.PERIOD),
+                dayResult,
+                unavailable(SpreadType.WEEK),
+                unavailable(SpreadType.WEEKDAY)
+            )
+        }
+
+        // Age quad (raw, before contra)
+        val ageQuadRaw = makeQuad(birthCard, ageRuler, ageSpread)
 
         // Period planet
         val periodPlanetRaw = getCutPattern(agePlanetFull[pnum], tablets[(age + pnum) % 90])
         val periodRuler = periodPlanetRaw[0]
         val periodPlanets = periodPlanetRaw.drop(1)
-        val periodPlanetFull = listOf(periodRuler) + periodPlanets
 
         // Period quad (raw)
         val periodQuadRaw = makeQuadFromDaySpread(birthCard, periodRuler, daySpread)
-
-        // Day planet
-        val dayPlanetRaw = getCutPattern(
-            daySpread[cardNum],
-            tablets[((pnum - 1) * 52 + cardNum + age) % 90]
-        )
-        val dayRuler = dayPlanetRaw[0]
-        val dayPlanets = dayPlanetRaw.drop(1)
-        val dayPlanetFull = listOf(dayRuler) + dayPlanets
-
-        // Day quad (raw)
-        val dayQuadRaw = makeQuadFromCutPatternStack(
-            birthCard, dayRuler,
-            tablets[((pnum - 1) * 52 + cardNum + age) % 90],
-            daySpread
-        )
 
         // Week spread: indexed 1..52 (1-based)
         val weekSpread = cutPatternStack(birthCard, tablets[age % 90], tablets[89])
@@ -616,33 +675,32 @@ object SpreadEngine {
                 contraIndications(ageQuadRaw),
                 ageRuler, agePlanets,
                 "$age",
-                ageRowLabels
+                ageRowLabels,
+                birthCard = birthCard
             ),
             SpreadResult(
                 SpreadType.PERIOD,
                 contraIndications(periodQuadRaw),
                 periodRuler, periodPlanets,
                 "#$pnum",
-                periodRowLabels
+                periodRowLabels,
+                birthCard = birthCard
             ),
-            SpreadResult(
-                SpreadType.DAY,
-                contraIndications(dayQuadRaw),
-                dayRuler, dayPlanets,
-                "#${(pnum - 1) * 52 + cardNum}"
-            ),
+            dayResult,
             SpreadResult(
                 SpreadType.WEEK,
                 contraIndications(weekQuadRaw),
                 weekRuler, weekPlanets,
                 "#$wnum",
-                weekRowLabels
+                weekRowLabels,
+                birthCard = birthCard
             ),
             SpreadResult(
                 SpreadType.WEEKDAY,
                 contraIndications(wkdayQuadRaw),
                 wkdayRuler, wkdayPlanets,
-                weekdayName
+                weekdayName,
+                birthCard = birthCard
             )
         )
     }
