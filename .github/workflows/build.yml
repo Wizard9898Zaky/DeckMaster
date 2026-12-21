@@ -30,7 +30,7 @@ jobs:
         working-directory: DeckMaster
 
       - name: Build Release APK
-        run: gradle assembleRelease --no-daemon
+        run: gradle assembleRelease --no-daemon -Dorg.gradle.jvmargs=-Xmx4g
         working-directory: DeckMaster
 
       - name: Upload APK
