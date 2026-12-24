@@ -512,10 +512,20 @@ fun MainSpreadScreen(
                                 Pair(spread.planetCards.getOrElse(planetIdx) { "" }, null)
                             else -> Pair(spread.quad.getOrElse(idx) { "" }, idx)
                         }
+                        val lineRange = when {
+                            cardIndex == null -> null
+                            cardIndex in 0..2 -> 0..2
+                            else -> {
+                                val rowStart = 3 + ((cardIndex - 3) / 7) * 7
+                                rowStart..(rowStart + 6)
+                            }
+                        }
                         InterpretationPanel(
                             cardCode  = cardCode,
                             cardIndex = cardIndex,
                             planetIndex = planetIdx,
+                            lineCards = lineRange?.map { spread.quad.getOrElse(it) { "0A" } },
+                            linePosition = lineRange?.let { cardIndex!! - it.first },
                             onDismiss = { vm.selectCard(idx) }
                         )
                     }
@@ -769,6 +779,8 @@ fun InterpretationPanel(
     cardCode: String,
     cardIndex: Int?,          // null = ruler/planet card; 0..51 = spread position
     planetIndex: Int? = null, // 0..6 = Mercury..Moon planet-pattern card
+    lineCards: List<String>? = null, // the row this card sits in, for court rules
+    linePosition: Int? = null,
     onDismiss: () -> Unit
 ) {
     val planetNames = listOf("Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Sun", "Moon")
@@ -819,11 +831,22 @@ fun InterpretationPanel(
         else -> ""
     }
 
-    val displayText = when {
+    val baseText = when {
         labelText.isNotBlank() && cardText.isNotBlank() -> "$labelText\n\n$cardText"
         labelText.isNotBlank() -> labelText
         else -> cardText.ifBlank { "No interpretation available for $cardName." }
     }
+
+    // Zak's court-card rules applied to this card's line (24 Dec 2026)
+    val lineReading = if (lineCards != null && linePosition != null)
+        com.deckmaster.data.CourtLineReading.describe(lineCards, linePosition) {
+            CARD_NAMES[it] ?: it
+        }
+    else null
+
+    val displayText = if (lineReading != null)
+        "$baseText\n\nIn this line\n$lineReading"
+    else baseText
 
     Card(
         Modifier
