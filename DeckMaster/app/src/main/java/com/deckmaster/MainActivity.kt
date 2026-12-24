@@ -813,6 +813,8 @@ fun InterpretationPanel(
 
     val cardText = when {
         isNull      -> "This card is placed face down. It has been nullified and its energies do not apply during this period."
+        planetIndex != null && dataKey != null ->
+            com.deckmaster.data.PlanetPatternData.get(dataKey, cardCode)
         dataKey != null -> com.deckmaster.data.CardInterpretations.get(dataKey, cardCode)
         else -> ""
     }
