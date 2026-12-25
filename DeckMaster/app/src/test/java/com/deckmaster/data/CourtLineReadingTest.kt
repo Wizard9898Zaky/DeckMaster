@@ -56,11 +56,16 @@ class CourtLineReadingTest {
         assertTrue(read(line, 1)!!.contains("feelings"))
         assertTrue(read(line, 2)!!.contains("thoughts"))
         assertTrue(read(line, 3)!!.contains("interaction between QH and you"))
-        assertTrue(read(line, 4)!!.contains("not related")) // beyond three-card influence
+        assertNull(read(line, 4)) // beyond three-card influence: no court effect
         val blocked = listOf("QH", "7C", "0A", "KS", "9H", "3D", "2S")
-        assertTrue(read(blocked, 1)!!.contains("ending interaction between QH"))
+        // QH has cards on one side only (face-down blocks the other), so no
+        // beginning/ending is specified: plain interaction (Zak, 24 Dec 2026).
+        assertTrue(read(blocked, 1)!!.contains("the interaction between QH and you."))
         assertNull(read(blocked, 2)) // face-down
-        assertTrue(read(blocked, 4)!!.contains("reason for KS"))
+        // Three cards from KS to the edge: feelings, thoughts, interaction.
+        assertTrue(read(blocked, 4)!!.contains("feelings of the person KS"))
+        assertTrue(read(blocked, 5)!!.contains("thoughts of the person KS"))
+        assertTrue(read(blocked, 6)!!.contains("the interaction between KS and you."))
     }
 
     @Test
@@ -70,8 +75,9 @@ class CourtLineReadingTest {
         assertTrue(read(edge, 3)!!.contains("the interaction between QH and you."))
         val one = listOf("8C", "QH", "4D", "9H", "3D", "2S", "7S")
         assertTrue(read(one, 0)!!.contains("beginning interaction"))
-        val onlyLeft = listOf("8C", "4D", "9H", "3D", "2S", "7S", "QH")
-        assertTrue(read(onlyLeft, 5)!!.contains("the interaction between QH and you."))
+        val onlyLeft = listOf("2S", "3S", "7S", "8C", "4D", "9H", "QH")
+        assertTrue(read(onlyLeft, 5)!!.contains("feelings of the person QH"))
+        assertTrue(read(onlyLeft, 3)!!.contains("the interaction between QH and you."))
     }
 
     @Test
