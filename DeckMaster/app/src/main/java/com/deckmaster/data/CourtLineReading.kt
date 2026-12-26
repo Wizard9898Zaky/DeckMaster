@@ -33,6 +33,18 @@ package com.deckmaster.data
  */
 object CourtLineReading {
 
+    /**
+     * Spread indices of the planetary row containing [cardIndex], or null
+     * when court-line rules do not apply. Zak's ruling (25 Dec 2026):
+     * court-card interactions and influence apply only to the Mercury
+     * through Moon rows (indices 3..51), never to the crown line (0..2).
+     */
+    fun lineRangeFor(cardIndex: Int?): IntRange? {
+        if (cardIndex == null || cardIndex !in 3..51) return null
+        val rowStart = 3 + ((cardIndex - 3) / 7) * 7
+        return rowStart..(rowStart + 6)
+    }
+
     private fun isCourt(code: String): Boolean =
         code.length == 2 && code[0] in "JQK"
 
@@ -44,7 +56,7 @@ object CourtLineReading {
         else ""
 
     /**
-     * @param line card codes of the row (crown 3 or planet row 7)
+     * @param line card codes of the planetary row (7 cards, Mercury..Moon)
      * @param position index of the pressed card within [line]
      * @param name display name for a card code
      * @return the in-this-line reading, or null when none applies

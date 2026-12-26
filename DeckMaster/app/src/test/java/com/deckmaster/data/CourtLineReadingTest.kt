@@ -12,6 +12,21 @@ class CourtLineReadingTest {
         CourtLineReading.describe(line, pos) { it }
 
     @Test
+    fun crownLineExcludedPlanetaryRowsOnly() {
+        // Zak, 25 Dec 2026: court interactions/influence apply only to
+        // the Mercury through Moon lines, not the crown line.
+        assertNull(CourtLineReading.lineRangeFor(null)) // ruler/planet card
+        assertNull(CourtLineReading.lineRangeFor(0)) // crown
+        assertNull(CourtLineReading.lineRangeFor(1)) // crown
+        assertNull(CourtLineReading.lineRangeFor(2)) // crown
+        assertEquals(3..9, CourtLineReading.lineRangeFor(3)) // Mercury
+        assertEquals(3..9, CourtLineReading.lineRangeFor(9))
+        assertEquals(10..16, CourtLineReading.lineRangeFor(10)) // Venus
+        assertEquals(45..51, CourtLineReading.lineRangeFor(45)) // Moon
+        assertEquals(45..51, CourtLineReading.lineRangeFor(51))
+    }
+
+    @Test
     fun zakExampleRow() {
         // 7C QH 8C 4D KS 9H 3D
         val line = listOf("7C", "QH", "8C", "4D", "KS", "9H", "3D")

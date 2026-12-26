@@ -512,14 +512,10 @@ fun MainSpreadScreen(
                                 Pair(spread.planetCards.getOrElse(planetIdx) { "" }, null)
                             else -> Pair(spread.quad.getOrElse(idx) { "" }, idx)
                         }
-                        val lineRange = when {
-                            cardIndex == null -> null
-                            cardIndex in 0..2 -> 0..2
-                            else -> {
-                                val rowStart = 3 + ((cardIndex - 3) / 7) * 7
-                                rowStart..(rowStart + 6)
-                            }
-                        }
+                        // Court-line rules: Mercury..Moon rows only, never
+                        // the crown line (Zak, 25 Dec 2026).
+                        val lineRange =
+                            com.deckmaster.data.CourtLineReading.lineRangeFor(cardIndex)
                         InterpretationPanel(
                             cardCode  = cardCode,
                             cardIndex = cardIndex,
